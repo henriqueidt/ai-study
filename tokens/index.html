@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POC — Understanding tokens</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --card: #ffffff; --text: #1f1f1f; --muted: #6b6b6b; --border: #e3e1dc;
+    --accent: #c2410c; --code: #f0eee9;
+    --t0: #fde2c8; --t1: #d4ecd9; --t2: #d6e4f5; --t3: #f3d6e6; --t4: #ece3c4; --t5: #dcd6f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161616; --card: #1f1f1f; --text: #ececec; --muted: #9a9a9a; --border: #333;
+      --accent: #fb923c; --code: #2a2a2a;
+      --t0: #5a3a1e; --t1: #234a2e; --t2: #22395a; --t3: #4f2440; --t4: #4a4220; --t5: #34295a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 70ch; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; max-width: 75ch; }
+  textarea { width: 100%; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; resize: vertical; }
+  button { font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin: 14px 0; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12.5px; }
+  input[type=range] { flex: 1; min-width: 200px; accent-color: var(--accent); }
+  .tokens { font: 15px/2.1 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  .tok { border-radius: 4px; padding: 2px 1px; cursor: default; }
+  .tok.c0 { background: var(--t0); } .tok.c1 { background: var(--t1); } .tok.c2 { background: var(--t2); }
+  .tok.c3 { background: var(--t3); } .tok.c4 { background: var(--t4); } .tok.c5 { background: var(--t5); }
+  .tok .sp { opacity: .45; }
+  .tok .hex { font-size: 11px; opacity: .8; }
+  .ids { font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--code); padding: 10px; border-radius: 8px; color: var(--muted); max-height: 140px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; }
+  td.mono { font-family: ui-monospace, Menlo, monospace; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.best td { color: var(--accent); font-weight: 600; }
+  .scroll { max-height: 320px; overflow: auto; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; margin-bottom: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Understanding tokens</h1>
+  <p class="lead">
+    An LLM doesn't read letters or words: it reads <b>tokens</b>, chunks of text that become numbers.
+    This POC trains a <b>BPE (Byte Pair Encoding)</b> tokenizer from scratch, right in the browser:
+    the same base algorithm used by GPT, Claude, Llama etc. (with much larger vocabularies).
+  </p>
+
+  <!-- 1. Training -->
+  <section class="card">
+    <h2>1. Pick the tokenizer's training text</h2>
+    <p class="hint">
+      BPE starts with 256 tokens (one per byte) and repeats: <i>"which pair of neighboring tokens shows up most in the corpus? Join them into a new token."</i>
+      Each join is a <b>merge</b>. The corpus decides which chunks become tokens, so the training language matters.
+    </p>
+    <div class="row" id="presets"></div>
+    <details>
+      <summary>View / edit the training corpus</summary>
+      <textarea id="corpus" rows="8"></textarea>
+      <div class="row" style="margin-top:8px"><button id="retrain">Retrain with this text</button><span class="hint" id="trainInfo" style="margin:0"></span></div>
+    </details>
+  </section>
+
+  <!-- 2. Tokenize -->
+  <section class="card">
+    <h2>2. Tokenize some text</h2>
+    <p class="hint">Hover over a token to see its ID. <code>·</code> is a space; <code>&lt;C3&gt;</code> is a lone byte that doesn't form a character on its own.</p>
+    <div class="row" id="samples"></div>
+    <textarea id="input" rows="3"></textarea>
+    <div class="row" style="margin-top:14px">
+      <label for="slider" style="white-space:nowrap">Merges used: <b id="nLabel"></b></label>
+      <input type="range" id="slider" min="0" value="0">
+      <span class="hint" style="margin:0">vocabulary = 256 + merges = <b id="vocabLabel"></b></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sChars"></b><span>characters</span></div>
+      <div class="stat"><b id="sBytes"></b><span>bytes UTF-8</span></div>
+      <div class="stat"><b id="sTokens"></b><span>tokens</span></div>
+      <div class="stat"><b id="sRatio"></b><span>characters per token</span></div>
+    </div>
+    <div class="tokens" id="out"></div>
+    <h2 style="margin-top:18px; font-size:15px">What the model actually receives</h2>
+    <div class="ids" id="ids"></div>
+  </section>
+
+  <div class="grid2">
+    <!-- 3. Comparison -->
+    <section class="card">
+      <h2>3. Same text, different tokenizers</h2>
+      <p class="hint">How many tokens the text above costs in each tokenizer (all capped at the slider's merge count).</p>
+      <table id="compare"></table>
+    </section>
+
+    <!-- 4. Merges -->
+    <section class="card">
+      <h2>4. Learned merges</h2>
+      <p class="hint">In the order they were learned. The first ones are the most frequent pairs in the corpus.</p>
+      <div class="scroll"><table id="merges"></table></div>
+    </section>
+  </div>
+</main>
+
+<script src="data.js"></script>
+<script src="bpe.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
