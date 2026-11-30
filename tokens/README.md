@@ -28,7 +28,25 @@ To run it, open `index.html` in a browser.
 3. Join the most frequent pair into a new token (a **merge**).
 4. Repeat until the vocabulary reaches the target size.
 
-To tokenize new text, apply the same merges in the same order.
+## How new text gets tokenized
+
+The **tokenizer** is a separate program that runs before the model. It turns text into IDs, and the model only ever sees those IDs. Training produces two things the tokenizer keeps:
+
+- **Vocabulary:** token ID → the bytes it stands for.
+- **Merge list:** every merge, in the order it was learned. That order is the merge's **rank**: lower rank means it was learned earlier.
+
+To tokenize a new prompt, the tokenizer does not search for vocabulary entries in the text. It replays the merges:
+
+1. Split the text into words, numbers, punctuation and whitespace (pre-tokenization). Merges never cross these boundaries.
+2. Turn each piece into bytes, which are tokens 0-255.
+3. Among all neighboring pairs, find the one with the **lowest rank** and merge it.
+4. Repeat until no neighboring pair is in the merge list.
+
+**Why not just match the longest vocabulary entry?** Greedy matching can split a word differently than training did, so the model would get ID sequences it rarely saw. Replaying the merges by rank makes the same text always become the same tokens it had during training.
+
+In this POC, that's `encode()` in `bpe.js`: `rank` maps each pair to its learn order, and the loop always merges the lowest-rank pair first.
+
+Some tokenizers, like OpenAI's tiktoken, don't store a separate merge list: each vocabulary entry carries its rank, so the merge order lives inside the vocabulary. The idea is the same.
 
 ## Why it matters in practice
 
