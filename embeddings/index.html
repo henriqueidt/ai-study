@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POC — Understanding embeddings</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --card: #ffffff; --text: #1f1f1f; --muted: #6b6b6b; --border: #e3e1dc;
+    --accent: #c2410c; --code: #f0eee9; --pos: 194, 65, 12; --neg: 37, 99, 235;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161616; --card: #1f1f1f; --text: #ececec; --muted: #9a9a9a; --border: #333;
+      --accent: #fb923c; --code: #2a2a2a; --pos: 251, 146, 60; --neg: 96, 165, 250;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 72ch; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; max-width: 78ch; }
+  button, select, input[type=text] { font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on, button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  input[type=text] { width: 120px; font-family: ui-monospace, Menlo, monospace; }
+  input.bad { border-color: #dc2626; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .stats { display: flex; gap: 22px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12.5px; }
+  pre.samples { font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--code); padding: 10px 12px; border-radius: 8px; margin: 0; white-space: pre-wrap; color: var(--muted); }
+  .progress { flex: 1; min-width: 160px; height: 8px; background: var(--code); border-radius: 4px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); }
+  canvas { width: 100%; height: 460px; display: block; background: var(--code); border-radius: 8px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .strips { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 13.5px; }
+  .strip { display: flex; height: 22px; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+  .strip span { flex: 1; }
+  .mono { font-family: ui-monospace, Menlo, monospace; }
+  .muted { color: var(--muted); }
+  .op { font-size: 18px; color: var(--muted); }
+  .results { display: grid; grid-template-columns: 110px 1fr 48px; gap: 6px 10px; align-items: center; font-size: 13.5px; max-width: 520px; }
+  .bar { height: 10px; background: var(--accent); border-radius: 3px; opacity: .8; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--code); color: var(--muted); }
+  .tag.ok { background: #16a34a; color: #fff; }
+  .tag.miss { background: #dc2626; color: #fff; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Understanding embeddings</h1>
+  <p class="lead">
+    A token ID like <code>421</code> means nothing by itself. The first thing a model does is swap each ID for a
+    <b>vector</b>: a list of numbers. Those numbers are learned so that words used in similar ways end up close together.
+    This POC trains <b>word2vec</b> from scratch, right in the browser, and lets you poke at the result.
+  </p>
+
+  <!-- 1. Corpus -->
+  <section class="card">
+    <h2>1. The training text</h2>
+    <p class="hint">
+      Generated from templates, so we control which words share contexts. "king" and "queen" get the same royal sentences,
+      but "king" always comes with <i>he/his</i> and "queen" with <i>she/her</i>. Filler words like <i>the</i> and <i>of</i> are dropped before training.
+    </p>
+    <div class="stats">
+      <div class="stat"><b id="sSentences"></b><span>sentences</span></div>
+      <div class="stat"><b id="sWords"></b><span>words</span></div>
+      <div class="stat"><b id="sVocab"></b><span>distinct words (vocabulary)</span></div>
+    </div>
+    <pre class="samples" id="samples"></pre>
+  </section>
+
+  <!-- 2. Training -->
+  <section class="card">
+    <h2>2. Train the embeddings</h2>
+    <p class="hint">
+      Every word starts as random numbers. Training reads each word with its neighbors and nudges vectors so that real neighbors
+      score high and random words score low. Watch the plot: words that share contexts drift together.
+    </p>
+    <div class="row">
+      <label>Dimensions <select id="dim"><option>2</option><option>8</option><option selected>24</option><option>64</option></select></label>
+      <label>Epochs <select id="epochs"><option>1</option><option>3</option><option selected>6</option><option>12</option></select></label>
+      <button class="primary" id="train">Train</button>
+      <button id="reset">Reset to random</button>
+    </div>
+    <div class="row">
+      <div class="progress"><div id="bar"></div></div>
+      <span class="muted" id="status" style="font-size:13.5px"></span>
+    </div>
+    <div class="row" id="groups"></div>
+    <canvas id="plot"></canvas>
+    <div class="legend" id="legend"></div>
+    <p class="hint" style="margin:10px 0 0">
+      The vectors have many dimensions, so the plot uses <b>PCA</b> to squash them into the 2 directions where the shown words differ most.
+      Lines connect pairs (male → female, country → capital, adult → baby). Colors are only for you: the model never saw them.
+    </p>
+    <p class="hint" style="margin:6px 0 0">
+      2D loses a lot. In <b>Countries</b>, the biggest difference is "country vs. capital vs. language", so each type collapses into a blob
+      and the per-country detail lives in the other dimensions. The analogies below use all of them, which is why <i>paris − france + italy</i> still works.
+    </p>
+  </section>
+
+  <!-- 3. Lookup -->
+  <section class="card">
+    <h2>3. A word is just a row of numbers</h2>
+    <p class="hint">
+      The embeddings live in a table with one row per word. Looking a word up means reading its row.
+      In an LLM it's the same, with tokens: the ID from the tokenizer picks the row. Similar words have similar patterns.
+    </p>
+    <div class="row">
+      <label>Word <input type="text" id="word" list="vocab" value="queen"></label>
+      <datalist id="vocab"></datalist>
+      <span class="muted" id="wordInfo" style="font-size:13.5px"></span>
+    </div>
+    <div class="strips" id="strips"></div>
+    <details style="margin-top:12px"><summary>Raw numbers</summary><pre class="samples" id="raw" style="margin-top:8px"></pre></details>
+  </section>
+
+  <!-- 4. Analogies -->
+  <section class="card">
+    <h2>4. Arithmetic with meaning</h2>
+    <p class="hint">
+      If "king" and "queen" differ only by gender, then <i>king − man + woman</i> should land near "queen".
+      Similarity is <b>cosine</b>: 1 means same direction, 0 means unrelated.
+    </p>
+    <div class="row" id="presets"></div>
+    <div class="row">
+      <input type="text" id="a" list="vocab"><span class="op">−</span>
+      <input type="text" id="b" list="vocab"><span class="op">+</span>
+      <input type="text" id="c" list="vocab"><span class="op">=</span>
+      <span id="verdict"></span>
+    </div>
+    <div class="results" id="results"></div>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="word2vec.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
