@@ -11,8 +11,8 @@ function cell(x) {
   return `<td style="background:rgba(${style.getPropertyValue("--pos")},${Math.min(1, Math.abs(x)).toFixed(2)})">${x ? x.toFixed(2) : "·"}</td>`;
 }
 
-function vectorTable(rows) {
-  return `<table class="vectors"><tr><th>token</th>${FEATURES.map(f => `<th>${f}</th>`).join("")}</tr>` +
+function vectorTable(rows, firstColumn = "token") {
+  return `<table class="vectors"><tr><th>${firstColumn}</th>${FEATURES.map(f => `<th>${f}</th>`).join("")}</tr>` +
     rows.map(r =>
       `<tr class="${r.token in AMBIGUOUS ? "ambiguous" : ""} ${r.known ? "" : "unknown"}" title="${r.known ? "" : "Not in the vocabulary: all zeros"}">` +
       `<td>${r.token}</td>${r.vector.map(cell).join("")}</tr>`
@@ -20,10 +20,18 @@ function vectorTable(rows) {
 }
 
 // For each ambiguous word in the sentence: how close is its vector to each of its meanings?
+// Each meaning is measured against a reference word from the vocabulary (AMBIGUOUS in data.js),
+// which doesn't need to be in the sentence.
 function meaningBars(rows) {
   return rows.filter(r => r.token in AMBIGUOUS).map(r => {
-    const sims = AMBIGUOUS[r.token].map(m => ({ meaning: m, sim: cosine(r.vector, EMBEDDINGS[m]) }));
-    return `<div class="muted" style="margin-bottom:6px">Which meaning does <b>${r.token}</b> lean to? (cosine similarity)</div>` +
+    const refs = AMBIGUOUS[r.token];
+    const sims = refs.map(m => ({ meaning: m, sim: cosine(r.vector, EMBEDDINGS[m]) }));
+    const refRows = [r, ...refs.map(m => ({ token: m, known: true, vector: EMBEDDINGS[m] }))];
+    return `<div class="muted" style="margin-bottom:6px">Which meaning does <b>${r.token}</b> lean to? ` +
+      `We compare it with a reference word for each meaning: ${refs.map(m => `<b>${m}</b>`).join(" and ")}. ` +
+      `They come from the vocabulary, not from the sentence.</div>` +
+      vectorTable(refRows, "word") +
+      `<div class="muted" style="margin:10px 0 6px">Cosine similarity of <b>${r.token}</b> with each reference:</div>` +
       `<div class="bars">${sims.map(s =>
         `<span class="mono">${s.meaning}</span><div class="bar" style="width:${s.sim * 100}%"></div><span class="mono">${s.sim.toFixed(2)}</span>`
       ).join("")}</div>`;
