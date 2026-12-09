@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POC — Understanding attention</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --card: #ffffff; --text: #1f1f1f; --muted: #6b6b6b; --border: #e3e1dc;
+    --accent: #c2410c; --code: #f0eee9; --pos: 194, 65, 12;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161616; --card: #1f1f1f; --text: #ececec; --muted: #9a9a9a; --border: #333;
+      --accent: #fb923c; --code: #2a2a2a; --pos: 251, 146, 60;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  h3 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 500; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 72ch; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; max-width: 78ch; }
+  button, input[type=text] { font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  input[type=text] { width: 100%; font-family: ui-monospace, Menlo, monospace; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  table.vectors { border-collapse: collapse; width: 100%; font: 12.5px ui-monospace, Menlo, monospace; }
+  table.vectors th { color: var(--muted); font-weight: 500; font-size: 11.5px; padding: 4px; text-align: center; }
+  table.vectors th:first-child, table.vectors td:first-child { text-align: left; padding-right: 10px; }
+  table.vectors td { padding: 4px; text-align: center; border-top: 1px solid var(--border); }
+  table.vectors tr.ambiguous td:first-child { color: var(--accent); font-weight: 700; }
+  table.vectors tr.unknown td:first-child { text-decoration: underline wavy #dc2626; }
+  .meaning { margin-top: 12px; font-size: 13.5px; }
+  .meaning .bars { display: grid; grid-template-columns: 70px 1fr 44px; gap: 6px 10px; align-items: center; }
+  .bar { height: 10px; background: var(--accent); border-radius: 3px; opacity: .8; }
+  .verdict { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--code); font-size: 13.5px; }
+  .mono { font-family: ui-monospace, Menlo, monospace; }
+  .muted { color: var(--muted); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Understanding attention</h1>
+  <p class="lead">
+    Embeddings give every token a vector, but always the same one, no matter the sentence.
+    <b>Attention</b> is how a model lets each token look at the others and update its vector with context.
+    This POC builds it one piece at a time, with tiny hand-made vectors whose every number you can read.
+  </p>
+
+  <!-- 1. The problem -->
+  <section class="card">
+    <h2>1. The problem: one vector per word</h2>
+    <p class="hint">
+      Each word's vector comes from a fixed table, so the lookup never sees the rest of the sentence.
+      The dimensions here have names, and "bank" sits halfway between <i>nature</i> and <i>money</i>.
+      Compare its vector in the two sentences.
+    </p>
+    <div class="row" id="presets"></div>
+    <div class="grid2">
+      <div>
+        <h3>Sentence A</h3>
+        <input type="text" id="sentenceA">
+        <div id="tableA" style="margin-top:10px"></div>
+        <div class="meaning" id="meaningA"></div>
+      </div>
+      <div>
+        <h3>Sentence B</h3>
+        <input type="text" id="sentenceB">
+        <div id="tableB" style="margin-top:10px"></div>
+        <div class="meaning" id="meaningB"></div>
+      </div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="attention.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
