@@ -16,7 +16,7 @@ To run it, open `index.html` in a browser.
 ## Steps
 
 - [x] 1. **The problem:** a static embedding gives "bank" the same vector in every sentence.
-- [ ] 2. **Attention is a weighted average:** each token's new vector mixes in the others' vectors, with weights picked by hand.
+- [x] 2. **Attention is a weighted average:** each token's new vector mixes in the others' vectors, with weights picked by hand.
 - [ ] 3. **Where the weights come from:** dot-product scores, softmax, and why we divide by √d.
 - [ ] 4. **Query, Key, Value:** what a token looks for, what it offers, and what it passes on.
 - [ ] 5. **Causal mask:** in GPT-style models, a token only sees the ones before it.
@@ -39,3 +39,30 @@ he put cash in the bank
 What we want: "bank" in the first sentence should take on some of "river", and in the second some of "cash". The word's vector needs to depend on the **other tokens in the sentence**. Attention is the mechanism that does this, and the next steps build it.
 
 Function words like `the` and `in` are all zeros here. That's a simplification: in real models they have vectors too, and attention often uses them as grammatical clues.
+
+## 2. Attention is a weighted average
+
+The fix for step 1: replace a token's vector with a **mix of the vectors of every token in the sentence**, itself included.
+
+```
+new vector = w1 × v1 + w2 × v2 + ... + wn × vn        where w1 + w2 + ... + wn = 1
+```
+
+Each weight says how much of that token goes into the mix. The weights add up to 1 (100%), so the result is a weighted average. In code, that's `normalizeWeights()` and `weightedAverage()` in `attention.js`.
+
+For "bank" in *she sat by the river bank*:
+
+| Weights                  | Similarity to river | Similarity to cash |
+| ------------------------ | ------------------- | ------------------ |
+| 100% bank (only itself)  | 0.71                | 0.71               |
+| Equal for all 6 tokens   | 0.76                | 0.25               |
+| 50% bank + 50% river     | 0.95                | 0.32               |
+
+With the same weights, "bank" in *he put cash in the bank* leans the other way. The word now has a different vector in each sentence: it has **context**.
+
+Things to notice:
+
+- **Only itself = no attention.** With 100% on itself, the vector stays static, exactly as in step 1.
+- **Even equal weights help**, because the content words in the sentence already point to one meaning. But they also bring noise: "she" adds *person*, "flew" adds *action*.
+- **Good weights matter.** Mixing in the one word that gives the meaning away ("river", "cash", "ball") works best. Here a helper picks that word for you, using the reference words, which is cheating: the model doesn't know the answer in advance. Step 3 shows how it computes the weights by itself.
+- In a real model, **every token** does this at the same time, each with its own weights. Here we update one word to keep it readable.
